@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   Activity, ArrowDownToLine, ArrowLeftRight, BarChart3, Boxes, BriefcaseBusiness,
   ChevronDown, CircleDollarSign, ClipboardList, CreditCard, LayoutDashboard,
@@ -74,7 +74,7 @@ function App() {
       .finally(() => setPartnerLoading(false));
   }, [active]);
 
-  async function createPartner(event: React.FormEvent<HTMLFormElement>) {
+  async function createPartner(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setPartnerSaving(true); setPartnerError('');
     try {
       const response = await fetch('/api/partners', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: partnerKind, name: partnerName, phone: partnerPhone, commission_rate: Number(partnerRate) }) });
@@ -109,7 +109,7 @@ function App() {
             </div>
           ))}
         </nav>
-        <div className="sidebar-footer"><div className="status-dot"/><span>Base de données : non connectée</span></div>
+        <div className="sidebar-footer"><div className="status-dot"/><span>{dashboard ? 'Neon : connecté' : loading ? 'Neon : connexion…' : 'Neon : non connecté'}</span></div>
       </aside>
 
       <main className="main-area">
@@ -122,7 +122,7 @@ function App() {
           {active === 'dashboard' ? <>
             <div className="section-title"><div><h2>Indicateurs clés</h2><p>{loading ? 'Chargement des données Neon…' : loadError || 'Indicateurs issus des opérations validées.'}</p></div><button className="outline-button"><ClipboardList size={16}/> Période : ce mois</button></div>
             <div className="metrics-grid">{metrics.map((metric) => { const Icon = metric.icon; const values: Record<string, string> = { 'Tickets réceptionnés': dashboard ? String(dashboard.metrics.received) : '—', 'Tickets distribués': dashboard ? String(dashboard.metrics.distributed) : '—', 'Tickets vendus': dashboard ? String(dashboard.metrics.sold) : '—', 'Stock disponible': dashboard ? String(Math.max(0, Number(dashboard.metrics.received) - Number(dashboard.metrics.sold))) : '—', 'Montant des ventes': dashboard ? formatGNF(dashboard.metrics.sales_amount) : '— GNF', 'Reversements reçus': dashboard ? formatGNF(dashboard.metrics.remitted) : '— GNF', 'Commissions à régler': dashboard ? formatGNF(dashboard.metrics.seller_commissions) : '— GNF', 'Écarts à régulariser': '— GNF' }; return <article className="metric-card" key={metric.label}><div className={`metric-icon ${metric.tone}`}><Icon size={19}/></div><span className="metric-label">{metric.label}</span><strong>{values[metric.label]}</strong><small>{metric.note}</small></article>; })}</div>
-            <div className="lower-grid"><article className="panel"><div className="panel-heading"><div><h3>Activité récente</h3><p>Journal des dernières opérations validées</p></div><span className="subtle-tag">EN ATTENTE DE DONNÉES</span></div><div className="empty-state"><div className="empty-icon"><ClipboardList size={23}/></div><b>Aucune opération à afficher</b><span>Les mouvements de stock, ventes et reversements apparaîtront ici.</span></div></article><article className="panel"><div className="panel-heading"><div><h3>Répartition du stock</h3><p>Vue par acteur du circuit</p></div></div><div className="stock-flow"><div><span className="flow-icon supplier"><Truck size={17}/></span><span><b>Fournisseur</b><small>Stock source</small></span><strong>{dashboard?.stockFlow.find((x) => x.actor === 'Fournisseur')?.quantity ?? '—'}</strong></div><div><span className="flow-icon receiver"><Package size={17}/></span><span><b>Réceptionnaires</b><small>Stock intermédiaire</small></span><strong>{dashboard?.stockFlow.find((x) => x.actor === 'Réceptionnaires')?.quantity ?? '—'}</strong></div><div><span className="flow-icon sellers"><Store size={17}/></span><span><b>Vendeurs</b><small>Stock en distribution</small></span><strong>{dashboard?.stockFlow.find((x) => x.actor === 'Vendeurs')?.quantity ?? '—'}</strong></div></div></article></div>
+            <div className="lower-grid"><article className="panel"><div className="panel-heading"><div><h3>Activité récente</h3><p>Journal des dernières opérations validées</p></div><span className="subtle-tag">{dashboard?.activity.length ? 'DERNIÈRES OPÉRATIONS' : 'AUCUNE ACTIVITÉ'}</span></div>{dashboard?.activity.length ? <div className="partner-rows">{dashboard.activity.map((item) => <div className="partner-row" key={item.reference}><div><b>{item.operation} · {item.reference}</b><small>{new Date(item.occurred_at).toLocaleString('fr-FR')} · {item.status}</small></div></div>)}</div> : <div className="empty-state"><div className="empty-icon"><ClipboardList size={23}/></div><b>Aucune opération à afficher</b><span>Les mouvements de stock, ventes et reversements apparaîtront ici.</span></div>}</article><article className="panel"><div className="panel-heading"><div><h3>Répartition du stock</h3><p>Vue par acteur du circuit</p></div></div><div className="stock-flow"><div><span className="flow-icon supplier"><Truck size={17}/></span><span><b>Fournisseur</b><small>Stock source</small></span><strong>{dashboard?.stockFlow.find((x) => x.actor === 'Fournisseur')?.quantity ?? '—'}</strong></div><div><span className="flow-icon receiver"><Package size={17}/></span><span><b>Réceptionnaires</b><small>Stock intermédiaire</small></span><strong>{dashboard?.stockFlow.find((x) => x.actor === 'Réceptionnaires')?.quantity ?? '—'}</strong></div><div><span className="flow-icon sellers"><Store size={17}/></span><span><b>Vendeurs</b><small>Stock en distribution</small></span><strong>{dashboard?.stockFlow.find((x) => x.actor === 'Vendeurs')?.quantity ?? '—'}</strong></div></div></article></div>
           </> : active === 'partners' ? <>
             <div className="partners-layout">
               <form className="panel partner-form" onSubmit={createPartner}>
