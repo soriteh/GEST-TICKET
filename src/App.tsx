@@ -5,6 +5,8 @@ import {
   Menu, Package, Settings, ShieldCheck, Store, Truck, Users, Wifi, X,
 } from 'lucide-react';
 
+type Partner = { id: string; code: string; name?: string; full_name?: string; phone?: string; commission_rate?: number; is_active: boolean };
+type PartnersData = { suppliers: Partner[]; receivers: Partner[]; sellers: Partner[] };
 type DashboardData = { user: { id: string; name: string; role: string }; metrics: { received: number; distributed: number; sold: number; sales_amount: number; remitted: number; seller_commissions: number }; activity: { reference: string; occurred_at: string; status: string; operation: string }[]; stockFlow: { actor: string; quantity: number }[] };
 
 const formatGNF = (value: number) => new Intl.NumberFormat('fr-FR').format(Number(value || 0)) + ' GNF';
@@ -40,6 +42,14 @@ function App() {
   const [dashboard, setDashboard] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
+  const [partners, setPartners] = useState<PartnersData>({ suppliers: [], receivers: [], sellers: [] });
+  const [partnerLoading, setPartnerLoading] = useState(false);
+  const [partnerError, setPartnerError] = useState('');
+  const [partnerKind, setPartnerKind] = useState<'supplier' | 'receiver' | 'seller'>('supplier');
+  const [partnerName, setPartnerName] = useState('');
+  const [partnerPhone, setPartnerPhone] = useState('');
+  const [partnerRate, setPartnerRate] = useState('0');
+  const [partnerSaving, setPartnerSaving] = useState(false);
 
   useEffect(() => {
     let activeRequest = true;
@@ -54,6 +64,28 @@ function App() {
       .finally(() => { if (activeRequest) setLoading(false); });
     return () => { activeRequest = false; };
   }, []);
+
+  useEffect(() => {
+    if (active !== 'partners') return;
+    setPartnerLoading(true); setPartnerError('');
+    fetch('/api/partners', { credentials: 'include', cache: 'no-store' })
+      .then(async (response) => { const data = await response.json(); if (!response.ok) throw new Error(data.error || 'Chargement impossible'); return data as PartnersData; })
+      .then(setPartners).catch((error: unknown) => setPartnerError(error instanceof Error ? error.message : 'Erreur de connexion'))
+      .finally(() => setPartnerLoading(false));
+  }, [active]);
+
+  async function createPartner(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setPartnerSaving(true); setPartnerError('');
+    try {
+      const response = await fetch('/api/partners', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: partnerKind, name: partnerName, phone: partnerPhone, commission_rate: Number(partnerRate) }) });
+      const payload = await response.json(); if (!response.ok) throw new Error(payload.error || 'Création impossible');
+      setPartnerName(''); setPartnerPhone(''); setPartnerRate('0');
+      const refreshed = await fetch('/api/partners', { credentials: 'include', cache: 'no-store' });
+      if (refreshed.ok) setPartners(await refreshed.json() as PartnersData);
+    } catch (error) { setPartnerError(error instanceof Error ? error.message : 'Erreur de création'); }
+    finally { setPartnerSaving(false); }
+  }
+
   const current = navigation.find((item) => item.key === active);
 
   return (
@@ -91,6 +123,21 @@ function App() {
             <div className="section-title"><div><h2>Indicateurs clés</h2><p>{loading ? 'Chargement des données Neon…' : loadError || 'Indicateurs issus des opérations validées.'}</p></div><button className="outline-button"><ClipboardList size={16}/> Période : ce mois</button></div>
             <div className="metrics-grid">{metrics.map((metric) => { const Icon = metric.icon; const values: Record<string, string> = { 'Tickets réceptionnés': dashboard ? String(dashboard.metrics.received) : '—', 'Tickets distribués': dashboard ? String(dashboard.metrics.distributed) : '—', 'Tickets vendus': dashboard ? String(dashboard.metrics.sold) : '—', 'Stock disponible': dashboard ? String(Math.max(0, Number(dashboard.metrics.received) - Number(dashboard.metrics.sold))) : '—', 'Montant des ventes': dashboard ? formatGNF(dashboard.metrics.sales_amount) : '— GNF', 'Reversements reçus': dashboard ? formatGNF(dashboard.metrics.remitted) : '— GNF', 'Commissions à régler': dashboard ? formatGNF(dashboard.metrics.seller_commissions) : '— GNF', 'Écarts à régulariser': '— GNF' }; return <article className="metric-card" key={metric.label}><div className={`metric-icon ${metric.tone}`}><Icon size={19}/></div><span className="metric-label">{metric.label}</span><strong>{values[metric.label]}</strong><small>{metric.note}</small></article>; })}</div>
             <div className="lower-grid"><article className="panel"><div className="panel-heading"><div><h3>Activité récente</h3><p>Journal des dernières opérations validées</p></div><span className="subtle-tag">EN ATTENTE DE DONNÉES</span></div><div className="empty-state"><div className="empty-icon"><ClipboardList size={23}/></div><b>Aucune opération à afficher</b><span>Les mouvements de stock, ventes et reversements apparaîtront ici.</span></div></article><article className="panel"><div className="panel-heading"><div><h3>Répartition du stock</h3><p>Vue par acteur du circuit</p></div></div><div className="stock-flow"><div><span className="flow-icon supplier"><Truck size={17}/></span><span><b>Fournisseur</b><small>Stock source</small></span><strong>{dashboard?.stockFlow.find((x) => x.actor === 'Fournisseur')?.quantity ?? '—'}</strong></div><div><span className="flow-icon receiver"><Package size={17}/></span><span><b>Réceptionnaires</b><small>Stock intermédiaire</small></span><strong>{dashboard?.stockFlow.find((x) => x.actor === 'Réceptionnaires')?.quantity ?? '—'}</strong></div><div><span className="flow-icon sellers"><Store size={17}/></span><span><b>Vendeurs</b><small>Stock en distribution</small></span><strong>{dashboard?.stockFlow.find((x) => x.actor === 'Vendeurs')?.quantity ?? '—'}</strong></div></div></article></div>
+          </> : active === 'partners' ? <>
+            <div className="partners-layout">
+              <form className="panel partner-form" onSubmit={createPartner}>
+                <div className="panel-heading"><div><h3>Nouveau partenaire</h3><p>Créer un fournisseur, réceptionnaire ou vendeur</p></div></div>
+                <label>Type de partenaire<select value={partnerKind} onChange={(e) => setPartnerKind(e.target.value as typeof partnerKind)}><option value="supplier">Fournisseur</option><option value="receiver">Réceptionnaire</option><option value="seller">Vendeur</option></select></label>
+                <label>Nom complet / raison sociale<input required value={partnerName} onChange={(e) => setPartnerName(e.target.value)} placeholder="Nom du partenaire" /></label>
+                <label>Téléphone<input value={partnerPhone} onChange={(e) => setPartnerPhone(e.target.value)} placeholder="+224..." /></label>
+                {partnerKind !== 'supplier' && <label>Taux de commission (%)<input type="number" min="0" max="100" step="0.01" value={partnerRate} onChange={(e) => setPartnerRate(e.target.value)} /></label>}
+                {partnerError && <p className="form-error">{partnerError}</p>}
+                <button className="primary-button" disabled={partnerSaving}>{partnerSaving ? 'Enregistrement…' : 'Créer le partenaire'}</button>
+              </form>
+              <div className="partner-lists">
+                {[{ title: 'Fournisseurs', rows: partners.suppliers }, { title: 'Réceptionnaires', rows: partners.receivers }, { title: 'Vendeurs', rows: partners.sellers }].map((group) => <article className="panel partner-list" key={group.title}><div className="panel-heading"><div><h3>{group.title}</h3><p>{group.rows.length} partenaire(s) enregistré(s)</p></div></div>{group.rows.length ? <div className="partner-rows">{group.rows.map((item) => <div className="partner-row" key={item.id}><div><b>{item.name || item.full_name}</b><small>{item.code} · {item.phone || 'Téléphone non renseigné'}</small></div>{item.commission_rate !== undefined && <strong>{Number(item.commission_rate)} %</strong>}<span className={item.is_active ? 'active-state' : 'inactive-state'}>{item.is_active ? 'Actif' : 'Inactif'}</span></div>)}</div> : <div className="list-empty">{partnerLoading ? 'Chargement…' : 'Aucun partenaire enregistré'}</div>}</article>)}
+              </div>
+            </div>
           </> : <article className="panel module-placeholder"><div className="empty-icon"><Settings size={24}/></div><h3>{current?.label}</h3><p>Le module sera développé avec ses règles métier, ses contrôles d’accès et ses opérations transactionnelles.</p><span className="subtle-tag">MODULE EN CONSTRUCTION</span></article>}
           <footer className="page-footer"><span>GEST-TICKET <b>v1.0</b></span><span>INNOVER <i>•</i> DÉVELOPPER <i>•</i> CONNECTER</span></footer>
         </section>
