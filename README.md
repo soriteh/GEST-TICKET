@@ -30,8 +30,8 @@ Reconstruction complète sur une base neuve. Le système gère le cycle commerci
 - Circuit : fournisseur → réceptionnaire → vendeur.
 - Les transferts et mouvements de stock doivent être traçables.
 - Commission vendeur : ventes validées × taux vendeur applicable.
-- Commission réceptionnaire : reversements vendeurs validés × taux réceptionnaire applicable, au prorata des paiements partiels.
-- Les commissions du réceptionnaire sont réglées séparément par le fournisseur.
+- Commission réceptionnaire : chiffre d’affaires mensuel validé des vendeurs affectés × taux global du réceptionnaire. Le taux est figé sur chaque vente et les périodes couvrent le mois civil.
+- Les commissions du réceptionnaire sont réglées séparément par le fournisseur ; les paiements partiels sont imputés au prorata.
 - Les taux sont historisés par période d'effet ; les opérations passées conservent leur taux.
 - Une opération validée ne se supprime pas : toute correction doit être compensée et auditée.
 - Les stocks, ventes, trésorerie et commissions sont des notions distinctes.
@@ -44,6 +44,16 @@ Reconstruction complète sur une base neuve. Le système gère le cycle commerci
 - Journal d'audit des opérations sensibles.
 - Secrets uniquement dans les variables d'environnement du serveur.
 
+## Variables d’environnement
+
+Configurer côté Vercel (et dans `.env.local` en développement) :
+
+- `DATABASE_URL` : chaîne de connexion PostgreSQL Neon pour `neondb` sur la branche `main`.
+- `NEON_AUTH_BASE_URL` : URL Neon Auth de la branche, terminée par `/neondb/auth`.
+- `VITE_NEON_AUTH_BASE_URL` : même URL, exposée au client uniquement pour les appels publics de connexion/inscription (ne jamais y placer de secret).
+
+Les routes API valident le cookie de session via Neon Auth avant toute lecture SQL. Les requêtes métier passent par le serveur ; aucune donnée métier n’est stockée dans `localStorage`.
+
 ## Démarrage local
 Les instructions détaillées seront complétées avec les variables d'environnement et la migration Neon après validation des endpoints Neon Auth du projet.
 
@@ -54,3 +64,8 @@ npm run dev
 
 ## Déploiement
 Cible : Vercel. Exécuter les migrations SQL sur une base Neon de test avant toute application en production.
+
+
+## Intégration en cours
+
+Le tableau de bord interroge `/api/dashboard` avec une session Neon Auth active. Les routes de gestion (CRUD, transactions de stock, ventes, reversements et règlements de commissions) restent à finaliser avant mise en production. Le schéma opérationnel est conservé dans Neon ; toute évolution doit être ajoutée sous forme de migration SQL versionnée.
