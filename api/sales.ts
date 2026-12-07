@@ -43,11 +43,15 @@ export default async function handler(req: VercelRequest,res: VercelResponse) {
       SELECT id,commission_rate FROM public.sellers WHERE id=${sellerId} AND is_active=true
     ), input_items AS (
       SELECT * FROM jsonb_to_recordset(${JSON.stringify(items)}::jsonb) AS x(ticket_type_id uuid,quantity integer,unit_price bigint,source_distribution_item_id uuid)
+    ), locked_items AS MATERIALIZED (
+      SELECT x.*,pg_advisory_xact_lock(hashtextextended(x.source_distribution_item_id::text,1)) AS stock_lock FROM input_items x
     ), valid_items AS (
-      SELECT x.*,d.supplier_id FROM input_items x
+      SELECT x.ticket_type_id,x.quantity,x.unit_price,x.source_distribution_item_id,d.supplier_id
+      FROM locked_items x
       JOIN public.distribution_items di ON di.id=x.source_distribution_item_id AND di.ticket_type_id=x.ticket_type_id
       JOIN public.distributions d ON d.id=di.distribution_id AND d.status='validated'
-      WHERE d.seller_id=${sellerId} OR EXISTS (
+      WHERE di.quantity-COALESCE((SELECT SUM(si.quantity) FROM public.sale_items si JOIN public.sales s ON s.id=si.sale_id WHERE si.source_distribution_item_id=di.id AND s.status='validated'),0)>=x.quantity
+        AND (d.seller_id=${sellerId} OR EXISTS (
         SELECT 1 FROM public.seller_receiver_assignments a WHERE a.seller_id=${sellerId} AND a.receiver_id=d.receiver_id
           AND a.valid_from<=current_date AND (a.valid_to IS NULL OR a.valid_to>=current_date)
       )
