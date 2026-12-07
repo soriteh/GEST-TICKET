@@ -283,8 +283,8 @@ function App() {
                 {(active==='payments'?financeData.remittances:financeData.commissions).length?(active==='payments'?financeData.remittances:financeData.commissions).map((x:any,i:number)=><div className="partner-row" key={x.id||i}><div><b>{x.reference||x.seller_name||x.seller_code}</b><small>{x.seller_name||'Vendeur'} · {x.payment_method||'Synthèse'} · {x.paid_at?new Date(x.paid_at).toLocaleDateString('fr-FR'):'Données agrégées'}</small></div><strong>{formatGNF(Number(x.amount??x.total_commission??x.commission_due??0))}</strong></div>):<div className="list-empty">{financeError||'Aucune donnée financière disponible.'}</div>}
               </article>
               {active==='commissions'&&<article className="panel partner-list"><div className="panel-heading"><div><h3>Commissions réceptionnaires</h3><p>Échéances et paiements enregistrés</p></div></div>{financeData.receiverPayments.map((x:any,i:number)=><div className="partner-row" key={x.id||i}><div><b>{x.receiver_name||x.receiver_id||'Réceptionnaire'}</b><small>{x.period_start} au {x.period_end}</small></div><strong>{formatGNF(Number(x.amount||0))}</strong></div>)}</article>}
+              </div>
             </div>
-          
           </> : active === 'reports' ? <>
             <div className="partner-lists">
               <article className="panel partner-list"><div className="panel-heading"><div><h3>Performance commerciale</h3><p>Chiffre d'affaires et commissions par mois</p></div></div>{reports.sales.length?reports.sales.map((x:any,i:number)=><div className="partner-row" key={i}><div><b>{new Date(x.month).toLocaleDateString('fr-FR',{month:'long',year:'numeric'})}</b><small>{x.sales_count} vente(s) · {x.tickets_sold} tickets · commissions {formatGNF(Number(x.seller_commission))}</small></div><strong>{formatGNF(Number(x.revenue))}</strong></div>):<div className="list-empty">{reportsError||'Aucune vente validée à analyser.'}</div>}</article>
