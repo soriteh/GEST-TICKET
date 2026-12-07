@@ -51,6 +51,7 @@ function App() {
   const [partnerPhone, setPartnerPhone] = useState('');
   const [partnerRate, setPartnerRate] = useState('0');
   const [partnerSaving, setPartnerSaving] = useState(false);
+  const [assignmentData,setAssignmentData]=useState<any>({assignments:[],sellers:[],receivers:[]}); const [assignmentForm,setAssignmentForm]=useState<any>({seller_id:'',receiver_id:'',valid_from:new Date().toISOString().slice(0,10),notes:''}); const [assignmentError,setAssignmentError]=useState(''); const [assignmentSaving,setAssignmentSaving]=useState(false);
   const [stock, setStock] = useState<{ receipts: { id: string; reference: string; received_at: string; quantity: number; unit_cost: number; status: string; supplier_name: string; ticket_type_name: string | null }[]; suppliers: { id: string; name: string }[]; ticketTypes: { id: string; name: string }[] }>({ receipts: [], suppliers: [], ticketTypes: [] });
   const [stockError, setStockError] = useState('');
   const [stockSaving, setStockSaving] = useState(false);
@@ -96,6 +97,9 @@ function App() {
       .then(setPartners).catch((error: unknown) => setPartnerError(error instanceof Error ? error.message : 'Erreur de connexion'))
       .finally(() => setPartnerLoading(false));
   }, [active]);
+
+  useEffect(()=>{if(active!=='partners')return;fetch('/api/assignments',{credentials:'include',cache:'no-store'}).then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.error||'Chargement impossible');return d;}).then(d=>{setAssignmentData(d);setAssignmentForm((v:any)=>({...v,seller_id:v.seller_id||d.sellers[0]?.id||'',receiver_id:v.receiver_id||d.receivers[0]?.id||''}));}).catch(e=>setAssignmentError(e instanceof Error?e.message:'Erreur de chargement'));},[active]);
+  async function createAssignment(e:FormEvent<HTMLFormElement>){e.preventDefault();setAssignmentSaving(true);setAssignmentError('');try{const r=await fetch('/api/assignments',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify(assignmentForm)});const d=await r.json();if(!r.ok)throw new Error(d.error||'Affectation impossible');const refreshed=await fetch('/api/assignments',{credentials:'include',cache:'no-store'});if(refreshed.ok)setAssignmentData(await refreshed.json());}catch(e){setAssignmentError(e instanceof Error?e.message:'Erreur d’affectation');}finally{setAssignmentSaving(false);}}
 
   async function createPartner(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setPartnerSaving(true); setPartnerError('');
@@ -318,6 +322,15 @@ function App() {
                 <button className="primary-button" disabled={partnerSaving}>{partnerSaving ? 'Enregistrement…' : 'Créer le partenaire'}</button>
               </form>
               <div className="partner-lists">
+                <article className="panel partner-list"><div className="panel-heading"><div><h3>Affecter un vendeur à un réceptionnaire</h3><p>L’historique conserve chaque changement d’affectation</p></div></div>
+                  <form className="assignment-form" onSubmit={createAssignment}>
+                    <label>Vendeur<select required value={assignmentForm.seller_id} onChange={e=>setAssignmentForm((v:any)=>({...v,seller_id:e.target.value}))}><option value="">Sélectionner</option>{assignmentData.sellers.map((x:any)=><option key={x.id} value={x.id}>{x.full_name}</option>)}</select></label>
+                    <label>Réceptionnaire<select required value={assignmentForm.receiver_id} onChange={e=>setAssignmentForm((v:any)=>({...v,receiver_id:e.target.value}))}><option value="">Sélectionner</option>{assignmentData.receivers.map((x:any)=><option key={x.id} value={x.id}>{x.full_name}</option>)}</select></label>
+                    <label>Valide à partir du<input type="date" required value={assignmentForm.valid_from} onChange={e=>setAssignmentForm((v:any)=>({...v,valid_from:e.target.value}))}/></label>
+                    {assignmentError&&<p className="form-error">{assignmentError}</p>}<button className="primary-button" disabled={assignmentSaving}>{assignmentSaving?'Enregistrement…':'Enregistrer l’affectation'}</button>
+                  </form>
+                  <div className="partner-rows">{assignmentData.assignments.map((x:any)=><div className="partner-row" key={x.id}><div><b>{x.seller_name} → {x.receiver_name}</b><small>Du {x.valid_from} au {x.valid_to||'En cours'}</small></div></div>)}</div>
+                </article>
                 {[{ title: 'Fournisseurs', rows: partners.suppliers }, { title: 'Réceptionnaires', rows: partners.receivers }, { title: 'Vendeurs', rows: partners.sellers }].map((group) => <article className="panel partner-list" key={group.title}><div className="panel-heading"><div><h3>{group.title}</h3><p>{group.rows.length} partenaire(s) enregistré(s)</p></div></div>{group.rows.length ? <div className="partner-rows">{group.rows.map((item) => <div className="partner-row" key={item.id}><div><b>{item.name || item.full_name}</b><small>{item.code} · {item.phone || 'Téléphone non renseigné'}</small></div>{item.commission_rate !== undefined && <strong>{Number(item.commission_rate)} %</strong>}<span className={item.is_active ? 'active-state' : 'inactive-state'}>{item.is_active ? 'Actif' : 'Inactif'}</span></div>)}</div> : <div className="list-empty">{partnerLoading ? 'Chargement…' : 'Aucun partenaire enregistré'}</div>}</article>)}
               </div>
             </div>
