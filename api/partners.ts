@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { neon } from '@neondatabase/serverless';
-import { requireSession } from './_lib/auth';
+import { requireSession } from './_lib/auth.js';
 
 const canManage = new Set(['super_admin', 'admin', 'sales_manager']);
 const code = (prefix: string) => `${prefix}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
