@@ -67,6 +67,7 @@ function App() {
   const [salesError,setSalesError]=useState(''); const [salesSaving,setSalesSaving]=useState(false);
   const [financeData,setFinanceData]=useState<any>({remittances:[],commissions:[],receiverPayments:[]});
   const [financeError,setFinanceError]=useState('');
+  const [paymentForm,setPaymentForm]=useState<any>({kind:'seller_remittance',seller_id:'',receiver_id:'',supplier_id:'',amount:'0',payment_method:'cash',period_start:new Date(new Date().getFullYear(),new Date().getMonth(),1).toISOString().slice(0,10),period_end:new Date(new Date().getFullYear(),new Date().getMonth()+1,0).toISOString().slice(0,10),transaction_reference:'',notes:''}); const [paymentSaving,setPaymentSaving]=useState(false);
   const [settings,setSettings]=useState<any>({company_name:'Soritech Innov Business',company_address:'',company_phone:'',company_email:'',ticket_name:'Ticket standard',ticket_price:5000,default_commission_rate:10}); const [settingsError,setSettingsError]=useState(''); const [settingsSaving,setSettingsSaving]=useState(false);
   const [reports,setReports]=useState<any>({sales:[],stock:[],receivers:[],sellers:[],supplierStock:[]}); const [reportsError,setReportsError]=useState('');
 
@@ -158,6 +159,9 @@ function App() {
   useEffect(()=>{if(active!=='settings')return;fetch('/api/settings',{credentials:'include',cache:'no-store'}).then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.error||'Chargement impossible');return d;}).then(d=>{if(d.settings)setSettings(d.settings);}).catch(e=>setSettingsError(e instanceof Error?e.message:'Erreur de chargement'));},[active]);
   async function saveSettings(e:FormEvent<HTMLFormElement>){e.preventDefault();setSettingsSaving(true);setSettingsError('');try{const r=await fetch('/api/settings',{method:'PUT',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify(settings)});const d=await r.json();if(!r.ok)throw new Error(d.error||'Enregistrement impossible');setSettings(d.settings);}catch(e){setSettingsError(e instanceof Error?e.message:'Erreur de sauvegarde');}finally{setSettingsSaving(false);}}
   useEffect(()=>{if(active!=='reports')return;fetch('/api/reports',{credentials:'include',cache:'no-store'}).then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.error||'Chargement impossible');return d;}).then(setReports).catch(e=>setReportsError(e instanceof Error?e.message:'Erreur de chargement'));},[active]);
+
+
+  async function createPayment(e:FormEvent<HTMLFormElement>){e.preventDefault();setPaymentSaving(true);setFinanceError('');try{const r=await fetch('/api/finance',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify(paymentForm)});const d=await r.json();if(!r.ok)throw new Error(d.error||'Paiement impossible');const refreshed=await fetch('/api/finance',{credentials:'include',cache:'no-store'});if(refreshed.ok)setFinanceData(await refreshed.json());setPaymentForm((v:any)=>({...v,amount:'0',transaction_reference:'',notes:''}));}catch(e){setFinanceError(e instanceof Error?e.message:'Erreur de paiement');}finally{setPaymentSaving(false);}}
 
   const current = navigation.find((item) => item.key === active);
 
@@ -258,7 +262,23 @@ function App() {
                 {salesData.sales.length?<div className="partner-rows">{salesData.sales.map((x:any)=><div className="partner-row" key={x.id}><div><b>{x.reference} · {x.seller_name}</b><small>{new Date(x.sold_at).toLocaleString('fr-FR')} · {Number(x.quantity)} tickets</small></div><strong>{formatGNF(Number(x.revenue))}</strong><span className="active-state">{formatGNF(Number(x.commission))}</span></div>)}</div>:<div className="list-empty">Aucune vente enregistrée.</div>}</article>
             </div>
           </> : active === 'payments' || active === 'commissions' ? <>
-            <div className="partner-lists">
+            <div className="partners-layout">
+              <form className="panel partner-form" onSubmit={createPayment}>
+                <div className="panel-heading"><div><h3>{active==='payments'?'Enregistrer un reversement':'Enregistrer un paiement de commission'}</h3><p>{active==='payments'?'Paiement reçu d’un vendeur':'Règlement de la commission due à un réceptionnaire'}</p></div></div>
+                <label>Nature du paiement<select value={paymentForm.kind} onChange={e=>setPaymentForm((v:any)=>({...v,kind:e.target.value}))}><option value="seller_remittance">Reversement vendeur</option><option value="receiver_commission">Commission réceptionnaire</option></select></label>
+                {paymentForm.kind==='seller_remittance'?<label>Vendeur<select required value={paymentForm.seller_id} onChange={e=>setPaymentForm((v:any)=>({...v,seller_id:e.target.value}))}><option value="">Sélectionner</option>{financeData.sellers.map((x:any)=><option key={x.id} value={x.id}>{x.full_name}</option>)}</select></label>:<>
+                  <label>Réceptionnaire<select required value={paymentForm.receiver_id} onChange={e=>setPaymentForm((v:any)=>({...v,receiver_id:e.target.value}))}><option value="">Sélectionner</option>{financeData.receivers.map((x:any)=><option key={x.id} value={x.id}>{x.full_name}</option>)}</select></label>
+                  <label>Fournisseur payeur<select value={paymentForm.supplier_id} onChange={e=>setPaymentForm((v:any)=>({...v,supplier_id:e.target.value}))}><option value="">Non précisé</option>{financeData.suppliers.map((x:any)=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+                  <label>Début de période<input type="date" required value={paymentForm.period_start} onChange={e=>setPaymentForm((v:any)=>({...v,period_start:e.target.value}))}/></label>
+                  <label>Fin de période<input type="date" required value={paymentForm.period_end} onChange={e=>setPaymentForm((v:any)=>({...v,period_end:e.target.value}))}/></label>
+                </>}
+                <label>Montant payé (GNF)<input type="number" min="1" step="1" required value={paymentForm.amount} onChange={e=>setPaymentForm((v:any)=>({...v,amount:e.target.value}))}/></label>
+                <label>Mode de paiement<select value={paymentForm.payment_method} onChange={e=>setPaymentForm((v:any)=>({...v,payment_method:e.target.value}))}><option value="cash">Espèces</option><option value="mobile_money">Mobile Money</option><option value="bank_transfer">Virement bancaire</option><option value="other">Autre</option></select></label>
+                <label>Référence transaction<input value={paymentForm.transaction_reference} onChange={e=>setPaymentForm((v:any)=>({...v,transaction_reference:e.target.value}))}/></label>
+                <label>Notes<input value={paymentForm.notes} onChange={e=>setPaymentForm((v:any)=>({...v,notes:e.target.value}))}/></label>
+                {financeError&&<p className="form-error">{financeError}</p>}<button className="primary-button" disabled={paymentSaving}>{paymentSaving?'Enregistrement…':'Enregistrer le paiement'}</button>
+              </form>
+              <div className="partner-lists">
               <article className="panel partner-list"><div className="panel-heading"><div><h3>{active==='payments'?'Reversements reçus':'Commissions vendeurs'}</h3><p>{active==='payments'?'Historique des paiements effectués par les vendeurs':'Synthèse calculée depuis les ventes validées'}</p></div></div>
                 {(active==='payments'?financeData.remittances:financeData.commissions).length?(active==='payments'?financeData.remittances:financeData.commissions).map((x:any,i:number)=><div className="partner-row" key={x.id||i}><div><b>{x.reference||x.seller_name||x.seller_code}</b><small>{x.seller_name||'Vendeur'} · {x.payment_method||'Synthèse'} · {x.paid_at?new Date(x.paid_at).toLocaleDateString('fr-FR'):'Données agrégées'}</small></div><strong>{formatGNF(Number(x.amount??x.total_commission??x.commission_due??0))}</strong></div>):<div className="list-empty">{financeError||'Aucune donnée financière disponible.'}</div>}
               </article>
@@ -282,7 +302,8 @@ function App() {
                 <label>Nom du ticket<input value={settings.ticket_name||''} onChange={e=>setSettings((v:any)=>({...v,ticket_name:e.target.value}))}/></label>
                 <label>Prix par défaut (GNF)<input type="number" min="0" step="1" value={settings.ticket_price??0} onChange={e=>setSettings((v:any)=>({...v,ticket_price:e.target.value}))}/></label>
                 <label>Commission vendeur par défaut (%)<input type="number" min="0" max="100" step="0.01" value={settings.default_commission_rate??0} onChange={e=>setSettings((v:any)=>({...v,default_commission_rate:e.target.value}))}/></label>
-              </div>
+                </div>
+            </div>
               {settingsError&&<p className="form-error">{settingsError}</p>}<button className="primary-button" disabled={settingsSaving}>{settingsSaving?'Enregistrement…':'Enregistrer les paramètres'}</button>
             </form>
                     </> : active === 'partners' ? <>
