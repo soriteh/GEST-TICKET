@@ -36,6 +36,7 @@ export default async function handler(req: VercelRequest,res: VercelResponse) {
     if(!Array.isArray(body?.items)||body.items.length<1||body.items.length>30) return res.status(400).json({error:'Ajoutez entre 1 et 30 lignes de vente.'});
     const items=body.items.map((item:any)=>({ticket_type_id:clean(item?.ticket_type_id,50),quantity:Number(item?.quantity),unit_price:Number(item?.unit_price),source_distribution_item_id:clean(item?.source_distribution_item_id,50)}));
     if(items.some((i:any)=>!uuid(i.ticket_type_id)||!Number.isSafeInteger(i.quantity)||i.quantity<1||!Number.isSafeInteger(i.unit_price)||i.unit_price<0||!uuid(i.source_distribution_item_id))) return res.status(400).json({error:'Une ligne de vente contient des valeurs invalides.'});
+    if(new Set(items.map((item:any)=>item.source_distribution_item_id)).size!==items.length)return res.status(400).json({error:'Une seule ligne par lot distribué est autorisée dans une vente.'});
     const reference=`VTE-${new Date().toISOString().slice(0,10).replaceAll('-','')}-${crypto.randomUUID().slice(0,6).toUpperCase()}`;
     const periodStart=new Date(); periodStart.setDate(1); periodStart.setHours(0,0,0,0);
     const periodEnd=new Date(periodStart.getFullYear(),periodStart.getMonth()+1,0);
