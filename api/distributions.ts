@@ -41,14 +41,32 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const items = body.items.map((item: any) => ({ ticket_type_id: clean(item?.ticket_type_id,50), quantity: Number(item?.quantity), reference_unit_price: Number(item?.reference_unit_price || 0) }));
     if (items.some((item: any) => !uuid(item.ticket_type_id) || !Number.isSafeInteger(item.quantity) || item.quantity < 1 || !Number.isSafeInteger(item.reference_unit_price) || item.reference_unit_price < 0)) return res.status(400).json({ error: 'Une ligne de distribution contient des valeurs invalides.' });
     const reference = `DST-${new Date().toISOString().slice(0,10).replaceAll('-','')}-${crypto.randomUUID().slice(0,6).toUpperCase()}`;
-    const rows = await sql`WITH new_distribution AS (
+    const rows = await sql`WITH supplier_lock AS MATERIALIZED (
+      SELECT pg_advisory_xact_lock(hashtextextended(${supplierId},0))
+    ), input_items AS (
+      SELECT * FROM jsonb_to_recordset(${JSON.stringify(items)}::jsonb) AS x(ticket_type_id uuid,quantity integer,reference_unit_price bigint)
+    ), available_items AS (
+      SELECT x.ticket_type_id,x.quantity,x.reference_unit_price,
+        COALESCE(received.total,0)-COALESCE(distributed.total,0) AS available
+      FROM input_items x CROSS JOIN supplier_lock
+      LEFT JOIN LATERAL (
+        SELECT SUM(tr.quantity)::bigint AS total FROM public.ticket_receipts tr
+        WHERE tr.supplier_id=${supplierId} AND tr.ticket_type_id=x.ticket_type_id AND tr.status='validated'
+      ) received ON true
+      LEFT JOIN LATERAL (
+        SELECT SUM(di.quantity)::bigint AS total FROM public.distribution_items di
+        JOIN public.distributions d ON d.id=di.distribution_id
+        WHERE d.supplier_id=${supplierId} AND d.status='validated' AND di.ticket_type_id=x.ticket_type_id
+      ) distributed ON true
+    ), new_distribution AS (
       INSERT INTO public.distributions (reference,supplier_id,receiver_id,seller_id,distributed_at,status,notes,created_by)
-      VALUES (${reference},${supplierId},${receiverId || null},${sellerId || null},now(),'validated',${clean(body?.notes,1000)||null},${user.id})
+      SELECT ${reference},${supplierId},${receiverId || null},${sellerId || null},now(),'validated',${clean(body?.notes,1000)||null},${user.id}
+      WHERE (SELECT count(*) FROM available_items WHERE available>=quantity)=(SELECT count(*) FROM input_items)
       RETURNING id,reference,distributed_at,status
     ), inserted_items AS (
       INSERT INTO public.distribution_items (distribution_id,ticket_type_id,quantity,reference_unit_price)
-      SELECT nd.id, x.ticket_type_id, x.quantity, x.reference_unit_price
-      FROM new_distribution nd CROSS JOIN jsonb_to_recordset(${JSON.stringify(items)}::jsonb) AS x(ticket_type_id uuid,quantity integer,reference_unit_price bigint)
+      SELECT nd.id,x.ticket_type_id,x.quantity,x.reference_unit_price
+      FROM new_distribution nd CROSS JOIN input_items x
       RETURNING distribution_id
     )
     SELECT nd.id,nd.reference,nd.distributed_at,nd.status,count(ii.distribution_id)::int AS lines
