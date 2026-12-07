@@ -54,6 +54,7 @@ function App() {
   const [assignmentData,setAssignmentData]=useState<any>({assignments:[],sellers:[],receivers:[]}); const [assignmentForm,setAssignmentForm]=useState<any>({seller_id:'',receiver_id:'',valid_from:new Date().toISOString().slice(0,10),notes:''}); const [assignmentError,setAssignmentError]=useState(''); const [assignmentSaving,setAssignmentSaving]=useState(false);
   const [stock, setStock] = useState<{ receipts: { id: string; reference: string; received_at: string; quantity: number; unit_cost: number; status: string; supplier_name: string; ticket_type_name: string | null }[]; suppliers: { id: string; name: string }[]; ticketTypes: { id: string; name: string }[] }>({ receipts: [], suppliers: [], ticketTypes: [] });
   const [stockError, setStockError] = useState('');
+  const [ticketTypeData,setTicketTypeData]=useState<any[]>([]); const [ticketTypeForm,setTicketTypeForm]=useState<any>({name:'',description:'',unit_price:'5000'}); const [ticketTypeError,setTicketTypeError]=useState(''); const [ticketTypeSaving,setTicketTypeSaving]=useState(false);
   const [stockSaving, setStockSaving] = useState(false);
   const [stockSupplier, setStockSupplier] = useState('');
   const [stockType, setStockType] = useState('');
@@ -123,6 +124,8 @@ function App() {
       .catch((error: unknown) => setStockError(error instanceof Error ? error.message : 'Erreur de connexion'));
   }, [active]);
 
+  useEffect(()=>{if(active!=='stock')return;fetch('/api/ticket-types',{credentials:'include',cache:'no-store'}).then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.error||'Chargement impossible');return d;}).then(d=>setTicketTypeData(d.ticketTypes||[])).catch(e=>setTicketTypeError(e instanceof Error?e.message:'Erreur de chargement'));},[active]);
+  async function createTicketType(e:FormEvent<HTMLFormElement>){e.preventDefault();setTicketTypeSaving(true);setTicketTypeError('');try{const r=await fetch('/api/ticket-types',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'create',...ticketTypeForm,unit_price:Number(ticketTypeForm.unit_price)})});const d=await r.json();if(!r.ok)throw new Error(d.error||'Création impossible');setTicketTypeForm({name:'',description:'',unit_price:'5000'});const refreshed=await fetch('/api/ticket-types',{credentials:'include',cache:'no-store'});if(refreshed.ok){const data=await refreshed.json();setTicketTypeData(data.ticketTypes||[]);}}catch(e){setTicketTypeError(e instanceof Error?e.message:'Erreur de création');}finally{setTicketTypeSaving(false);}}
   async function createReceipt(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setStockSaving(true); setStockError('');
     try {
@@ -227,8 +230,17 @@ function App() {
                 {stockError && <p className="form-error">{stockError}</p>}
                 <button className="primary-button" disabled={stockSaving || !stock.suppliers.length || !stock.ticketTypes.length}>{stockSaving ? 'Enregistrement…' : 'Valider la réception'}</button>
                 {(!stock.suppliers.length || !stock.ticketTypes.length) && <p className="form-error">Ajoutez au moins un fournisseur et un type de ticket avant la réception.</p>}
+                <div className="divider-line"></div>
+                <div className="panel-heading"><div><h3>Créer un type de ticket</h3><p>Configurer un tarif initial en GNF</p></div></div>
+                <label>Nom du type<input required value={ticketTypeForm.name} onChange={e=>setTicketTypeForm((v:any)=>({...v,name:e.target.value}))} placeholder="Ex. Ticket 1 heure"/></label>
+                <label>Description<input value={ticketTypeForm.description} onChange={e=>setTicketTypeForm((v:any)=>({...v,description:e.target.value}))}/></label>
+                <label>Prix unitaire (GNF)<input type="number" min="0" step="1" value={ticketTypeForm.unit_price} onChange={e=>setTicketTypeForm((v:any)=>({...v,unit_price:e.target.value}))}/></label>
+                {ticketTypeError&&<p className="form-error">{ticketTypeError}</p>}<button type="button" className="primary-button" disabled={ticketTypeSaving} onClick={()=>{const form=document.getElementById('ticket-type-submit') as HTMLButtonElement|null;form?.click();}}>{ticketTypeSaving?'Enregistrement…':'Créer le type de ticket'}</button>
+                <button id="ticket-type-submit" type="submit" hidden form="ticket-type-form"/>
               </form>
               <article className="panel partner-list">
+                <div className="panel-heading"><div><h3>Types de tickets & tarifs</h3><p>Tarifs en vigueur</p></div></div>
+                {ticketTypeData.map((x:any)=><div className="partner-row" key={x.id}><div><b>{x.name}</b><small>{x.description||'Sans description'}</small></div><strong>{formatGNF(Number(x.unit_price||0))}</strong></div>)}
                 <div className="panel-heading"><div><h3>Historique des réceptions</h3><p>100 dernières opérations enregistrées</p></div><span className="subtle-tag">{stock.receipts.length} RÉCEPTION(S)</span></div>
                 {stock.receipts.length ? <div className="partner-rows">{stock.receipts.map((item) => <div className="partner-row" key={item.id}><div><b>{item.reference} · {item.ticket_type_name || 'Type historique non renseigné'}</b><small>{item.supplier_name} · {new Date(item.received_at).toLocaleString('fr-FR')} · {formatGNF(Number(item.unit_cost))}/unité</small></div><strong>{Number(item.quantity).toLocaleString('fr-FR')} tickets</strong><span className="active-state">Validée</span></div>)}</div> : <div className="list-empty">{stockError || 'Aucune réception enregistrée.'}</div>}
               </article>
