@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { neon } from '@neondatabase/serverless';
-import { requireSession } from './_lib/auth';
+import { requireSession } from './_lib/auth.js';
 
 const managers = new Set(['super_admin', 'admin', 'stock_manager']);
 const text = (value: unknown, max = 180) => typeof value === 'string' ? value.trim().slice(0, max) : '';
