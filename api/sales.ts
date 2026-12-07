@@ -60,12 +60,13 @@ export default async function handler(req: VercelRequest,res: VercelResponse) {
       INSERT INTO public.sales(reference,seller_id,sold_at,period_start,period_end,status,notes,created_by)
       SELECT ${reference},seller.id,now(),${periodStart.toISOString().slice(0,10)},${periodEnd.toISOString().slice(0,10)},'validated',${clean(body?.notes,1000)||null},${user.id}
       FROM seller WHERE (SELECT count(*) FROM valid_items)=(SELECT count(*) FROM input_items)
-      RETURNING id,reference,sold_at,status
+      RETURNING id,reference,sold_at,status,receiver_commission_rate
     ), inserted_items AS (
-      INSERT INTO public.sale_items(sale_id,ticket_type_id,quantity,unit_price,commission_rate,revenue,commission_amount,source_distribution_item_id,supplier_id)
+      INSERT INTO public.sale_items(sale_id,ticket_type_id,quantity,unit_price,commission_rate,revenue,commission_amount,receiver_commission_rate,receiver_commission_amount,source_distribution_item_id,supplier_id)
       SELECT ns.id,x.ticket_type_id,x.quantity,x.unit_price,seller.commission_rate,
         (x.quantity::bigint*x.unit_price)::bigint,
         round((x.quantity::numeric*x.unit_price*seller.commission_rate)/100)::bigint,
+        COALESCE(ns.receiver_commission_rate,0),round((x.quantity::numeric*x.unit_price*COALESCE(ns.receiver_commission_rate,0))/100)::bigint,
         x.source_distribution_item_id,x.supplier_id
       FROM new_sale ns CROSS JOIN seller CROSS JOIN valid_items x
       RETURNING sale_id,quantity,revenue,commission_amount
