@@ -37,24 +37,28 @@ export default async function handler(req: VercelRequest,res: VercelResponse) {
     const periodEnd=new Date(periodStart.getFullYear(),periodStart.getMonth()+1,0);
     const rows=await sql`WITH seller AS (
       SELECT id,commission_rate FROM public.sellers WHERE id=${sellerId} AND is_active=true
-    ), new_sale AS (
-      INSERT INTO public.sales(reference,seller_id,sold_at,period_start,period_end,status,notes,created_by)
-      SELECT ${reference},seller.id,now(),${periodStart.toISOString().slice(0,10)},${periodEnd.toISOString().slice(0,10)},'validated',${clean(body?.notes,1000)||null},${user.id}
-      FROM seller RETURNING id,reference,sold_at,status
-    ), inserted_items AS (
-      INSERT INTO public.sale_items(sale_id,ticket_type_id,quantity,unit_price,commission_rate,revenue,commission_amount,source_distribution_item_id,supplier_id)
-      SELECT ns.id,x.ticket_type_id,x.quantity,x.unit_price,seller.commission_rate,
-        (x.quantity::bigint*x.unit_price)::bigint,
-        round((x.quantity::numeric*x.unit_price*seller.commission_rate)/100)::bigint,
-        x.source_distribution_item_id, d.supplier_id
-      FROM new_sale ns CROSS JOIN seller
-      CROSS JOIN jsonb_to_recordset(${JSON.stringify(items)}::jsonb) AS x(ticket_type_id uuid,quantity integer,unit_price bigint,source_distribution_item_id uuid)
+    ), input_items AS (
+      SELECT * FROM jsonb_to_recordset(${JSON.stringify(items)}::jsonb) AS x(ticket_type_id uuid,quantity integer,unit_price bigint,source_distribution_item_id uuid)
+    ), valid_items AS (
+      SELECT x.*,d.supplier_id FROM input_items x
       JOIN public.distribution_items di ON di.id=x.source_distribution_item_id AND di.ticket_type_id=x.ticket_type_id
       JOIN public.distributions d ON d.id=di.distribution_id AND d.status='validated'
       WHERE d.seller_id=${sellerId} OR EXISTS (
         SELECT 1 FROM public.seller_receiver_assignments a WHERE a.seller_id=${sellerId} AND a.receiver_id=d.receiver_id
           AND a.valid_from<=current_date AND (a.valid_to IS NULL OR a.valid_to>=current_date)
       )
+    ), new_sale AS (
+      INSERT INTO public.sales(reference,seller_id,sold_at,period_start,period_end,status,notes,created_by)
+      SELECT ${reference},seller.id,now(),${periodStart.toISOString().slice(0,10)},${periodEnd.toISOString().slice(0,10)},'validated',${clean(body?.notes,1000)||null},${user.id}
+      FROM seller WHERE (SELECT count(*) FROM valid_items)=(SELECT count(*) FROM input_items)
+      RETURNING id,reference,sold_at,status
+    ), inserted_items AS (
+      INSERT INTO public.sale_items(sale_id,ticket_type_id,quantity,unit_price,commission_rate,revenue,commission_amount,source_distribution_item_id,supplier_id)
+      SELECT ns.id,x.ticket_type_id,x.quantity,x.unit_price,seller.commission_rate,
+        (x.quantity::bigint*x.unit_price)::bigint,
+        round((x.quantity::numeric*x.unit_price*seller.commission_rate)/100)::bigint,
+        x.source_distribution_item_id,x.supplier_id
+      FROM new_sale ns CROSS JOIN seller CROSS JOIN valid_items x
       RETURNING sale_id,quantity,revenue,commission_amount
     )
     SELECT ns.id,ns.reference,ns.sold_at,ns.status,count(ii.sale_id)::int AS lines,
