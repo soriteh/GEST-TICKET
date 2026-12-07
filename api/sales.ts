@@ -16,14 +16,18 @@ export default async function handler(req: VercelRequest,res: VercelResponse) {
     const profiles=await sql`SELECT role,is_active,seller_id FROM public.tm_profiles WHERE user_id=${user.id} LIMIT 1`;
     const profile=profiles[0]; if(!profile?.is_active) return res.status(403).json({error:'Profil absent ou désactivé.'});
     if(req.method==='GET') {
-      const [sales,sellers,types]=await Promise.all([
+      const [sales,sellers,types,availableItems]=await Promise.all([
         sql`SELECT s.id,s.reference,s.sold_at,s.status,se.full_name AS seller_name,COALESCE(SUM(si.quantity),0)::bigint AS quantity,COALESCE(SUM(si.revenue),0)::bigint AS revenue,COALESCE(SUM(si.commission_amount),0)::bigint AS commission
              FROM public.sales s JOIN public.sellers se ON se.id=s.seller_id LEFT JOIN public.sale_items si ON si.sale_id=s.id
              GROUP BY s.id,se.full_name ORDER BY s.sold_at DESC LIMIT 100`,
         sql`SELECT id,full_name,commission_rate FROM public.sellers WHERE is_active=true ORDER BY full_name`,
-        sql`SELECT id,name FROM public.ticket_types WHERE is_active=true ORDER BY name`
+        sql`SELECT id,name FROM public.ticket_types WHERE is_active=true ORDER BY name`,
+        sql`SELECT di.id AS source_distribution_item_id,di.ticket_type_id,tt.name AS ticket_type_name,d.reference AS distribution_reference,di.quantity,
+          (di.quantity-COALESCE((SELECT SUM(si.quantity) FROM public.sale_items si JOIN public.sales s ON s.id=si.sale_id WHERE si.source_distribution_item_id=di.id AND s.status='validated'),0))::bigint AS remaining
+          FROM public.distribution_items di JOIN public.distributions d ON d.id=di.distribution_id JOIN public.ticket_types tt ON tt.id=di.ticket_type_id
+          WHERE d.status='validated' AND ((d.seller_id IS NOT NULL) OR d.receiver_id IS NOT NULL) ORDER BY d.distributed_at DESC LIMIT 250`
       ]);
-      return res.status(200).json({sales,sellers, ticketTypes:types});
+      return res.status(200).json({sales,sellers,ticketTypes:types,availableItems});
     }
     if(!managers.has(profile.role) && !profile.seller_id) return res.status(403).json({error:'Droits insuffisants pour enregistrer une vente.'});
     const body=typeof req.body==='string'?JSON.parse(req.body):req.body;
