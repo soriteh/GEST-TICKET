@@ -67,6 +67,9 @@ function App() {
   const [salesError,setSalesError]=useState(''); const [salesSaving,setSalesSaving]=useState(false);
   const [financeData,setFinanceData]=useState<any>({remittances:[],commissions:[],receiverPayments:[]});
   const [financeError,setFinanceError]=useState('');
+  const [settings,setSettings]=useState<any>({company_name:'Soritech Innov Business',company_address:'',company_phone:'',company_email:'',ticket_name:'Ticket standard',ticket_price:5000,default_commission_rate:10}); const [settingsError,setSettingsError]=useState(''); const [settingsSaving,setSettingsSaving]=useState(false);
+  const [reports,setReports]=useState<any>({sales:[],stock:[],receivers:[],sellers:[],supplierStock:[]}); const [reportsError,setReportsError]=useState('');
+
 
 
 
@@ -151,6 +154,11 @@ function App() {
   async function signOut(){
     try{const authUrl=import.meta.env.VITE_NEON_AUTH_BASE_URL;if(authUrl)await fetch(`${authUrl.replace(/\\/$/,'')}/sign-out`,{method:'POST',credentials:'include'});}finally{setAuthenticated(false);setDashboard(null);setAuthEmail('');setAuthPassword('');}
   }
+
+  useEffect(()=>{if(active!=='settings')return;fetch('/api/settings',{credentials:'include',cache:'no-store'}).then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.error||'Chargement impossible');return d;}).then(d=>{if(d.settings)setSettings(d.settings);}).catch(e=>setSettingsError(e instanceof Error?e.message:'Erreur de chargement'));},[active]);
+  async function saveSettings(e:FormEvent<HTMLFormElement>){e.preventDefault();setSettingsSaving(true);setSettingsError('');try{const r=await fetch('/api/settings',{method:'PUT',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify(settings)});const d=await r.json();if(!r.ok)throw new Error(d.error||'Enregistrement impossible');setSettings(d.settings);}catch(e){setSettingsError(e instanceof Error?e.message:'Erreur de sauvegarde');}finally{setSettingsSaving(false);}}
+  useEffect(()=>{if(active!=='reports')return;fetch('/api/reports',{credentials:'include',cache:'no-store'}).then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.error||'Chargement impossible');return d;}).then(setReports).catch(e=>setReportsError(e instanceof Error?e.message:'Erreur de chargement'));},[active]);
+
   const current = navigation.find((item) => item.key === active);
 
   if(!authenticated && !loading && (loadError.toLowerCase().includes('session') || loadError.toLowerCase().includes('connectez') || loadError.toLowerCase().includes('invalide') || loadError.toLowerCase().includes('absente'))) return (
@@ -256,6 +264,27 @@ function App() {
               </article>
               {active==='commissions'&&<article className="panel partner-list"><div className="panel-heading"><div><h3>Commissions réceptionnaires</h3><p>Échéances et paiements enregistrés</p></div></div>{financeData.receiverPayments.map((x:any,i:number)=><div className="partner-row" key={x.id||i}><div><b>{x.receiver_name||x.receiver_id||'Réceptionnaire'}</b><small>{x.period_start} au {x.period_end}</small></div><strong>{formatGNF(Number(x.amount||0))}</strong></div>)}</article>}
             </div>
+          
+          </> : active === 'reports' ? <>
+            <div className="partner-lists">
+              <article className="panel partner-list"><div className="panel-heading"><div><h3>Performance commerciale</h3><p>Chiffre d'affaires et commissions par mois</p></div></div>{reports.sales.length?reports.sales.map((x:any,i:number)=><div className="partner-row" key={i}><div><b>{new Date(x.month).toLocaleDateString('fr-FR',{month:'long',year:'numeric'})}</b><small>{x.sales_count} vente(s) · {x.tickets_sold} tickets · commissions {formatGNF(Number(x.seller_commission))}</small></div><strong>{formatGNF(Number(x.revenue))}</strong></div>):<div className="list-empty">{reportsError||'Aucune vente validée à analyser.'}</div>}</article>
+              <article className="panel partner-list"><div className="panel-heading"><div><h3>État du stock par type</h3><p>Réceptions, distributions et ventes cumulées</p></div></div>{reports.stock.map((x:any,i:number)=><div className="partner-row" key={i}><div><b>{x.ticket_type}</b><small>Reçus {x.received} · Distribués {x.distributed} · Vendus {x.sold}</small></div><strong>{Math.max(0,Number(x.received)-Number(x.distributed))} en stock fournisseur</strong></div>)}</article>
+              <article className="panel partner-list"><div className="panel-heading"><div><h3>Commissions réceptionnaires</h3><p>Base mensuelle calculée à partir des ventes affectées</p></div></div>{reports.receivers.map((x:any,i:number)=><div className="partner-row" key={i}><div><b>{x.full_name} · {x.receiver_code}</b><small>{x.period_start} au {x.period_end} · CA {formatGNF(Number(x.declared_sales_revenue))} · taux {x.commission_rate_snapshot}%</small></div><strong>{formatGNF(Number(x.commission_due))}</strong></div>)}</article>
+            </div>
+          </> : active === 'settings' ? <>
+            <form className="panel partner-form settings-form" onSubmit={saveSettings}>
+              <div className="panel-heading"><div><h3>Configuration de l’organisation</h3><p>Informations utilisées sur les documents et opérations</p></div></div>
+              <div className="settings-grid">
+                <label>Nom de l’entreprise<input required value={settings.company_name||''} onChange={e=>setSettings((v:any)=>({...v,company_name:e.target.value}))}/></label>
+                <label>Adresse<input value={settings.company_address||''} onChange={e=>setSettings((v:any)=>({...v,company_address:e.target.value}))}/></label>
+                <label>Téléphone<input value={settings.company_phone||''} onChange={e=>setSettings((v:any)=>({...v,company_phone:e.target.value}))}/></label>
+                <label>E-mail<input type="email" value={settings.company_email||''} onChange={e=>setSettings((v:any)=>({...v,company_email:e.target.value}))}/></label>
+                <label>Nom du ticket<input value={settings.ticket_name||''} onChange={e=>setSettings((v:any)=>({...v,ticket_name:e.target.value}))}/></label>
+                <label>Prix par défaut (GNF)<input type="number" min="0" step="1" value={settings.ticket_price??0} onChange={e=>setSettings((v:any)=>({...v,ticket_price:e.target.value}))}/></label>
+                <label>Commission vendeur par défaut (%)<input type="number" min="0" max="100" step="0.01" value={settings.default_commission_rate??0} onChange={e=>setSettings((v:any)=>({...v,default_commission_rate:e.target.value}))}/></label>
+              </div>
+              {settingsError&&<p className="form-error">{settingsError}</p>}<button className="primary-button" disabled={settingsSaving}>{settingsSaving?'Enregistrement…':'Enregistrer les paramètres'}</button>
+            </form>
                     </> : active === 'partners' ? <>
             <div className="partners-layout">
               <form className="panel partner-form" onSubmit={createPartner}>
