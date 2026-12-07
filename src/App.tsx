@@ -50,6 +50,15 @@ function App() {
   const [partnerPhone, setPartnerPhone] = useState('');
   const [partnerRate, setPartnerRate] = useState('0');
   const [partnerSaving, setPartnerSaving] = useState(false);
+  const [stock, setStock] = useState<{ receipts: { id: string; reference: string; received_at: string; quantity: number; unit_cost: number; status: string; supplier_name: string; ticket_type_name: string | null }[]; suppliers: { id: string; name: string }[]; ticketTypes: { id: string; name: string }[] }>({ receipts: [], suppliers: [], ticketTypes: [] });
+  const [stockError, setStockError] = useState('');
+  const [stockSaving, setStockSaving] = useState(false);
+  const [stockSupplier, setStockSupplier] = useState('');
+  const [stockType, setStockType] = useState('');
+  const [stockQuantity, setStockQuantity] = useState('1');
+  const [stockCost, setStockCost] = useState('0');
+  const [stockNotes, setStockNotes] = useState('');
+
 
   useEffect(() => {
     let activeRequest = true;
@@ -84,6 +93,28 @@ function App() {
       if (refreshed.ok) setPartners(await refreshed.json() as PartnersData);
     } catch (error) { setPartnerError(error instanceof Error ? error.message : 'Erreur de création'); }
     finally { setPartnerSaving(false); }
+  }
+
+
+  useEffect(() => {
+    if (active !== 'stock') return;
+    setStockError('');
+    fetch('/api/stock', { credentials: 'include', cache: 'no-store' })
+      .then(async (response) => { const data = await response.json(); if (!response.ok) throw new Error(data.error || 'Chargement impossible'); return data; })
+      .then((data) => { setStock(data); if (!stockSupplier && data.suppliers[0]) setStockSupplier(data.suppliers[0].id); if (!stockType && data.ticketTypes[0]) setStockType(data.ticketTypes[0].id); })
+      .catch((error: unknown) => setStockError(error instanceof Error ? error.message : 'Erreur de connexion'));
+  }, [active]);
+
+  async function createReceipt(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setStockSaving(true); setStockError('');
+    try {
+      const response = await fetch('/api/stock', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ supplier_id: stockSupplier, ticket_type_id: stockType, quantity: Number(stockQuantity), unit_cost: Number(stockCost), notes: stockNotes }) });
+      const payload = await response.json(); if (!response.ok) throw new Error(payload.error || 'Réception impossible');
+      setStockQuantity('1'); setStockCost('0'); setStockNotes('');
+      const refreshed = await fetch('/api/stock', { credentials: 'include', cache: 'no-store' });
+      if (refreshed.ok) setStock(await refreshed.json());
+    } catch (error) { setStockError(error instanceof Error ? error.message : 'Erreur de réception'); }
+    finally { setStockSaving(false); }
   }
 
   const current = navigation.find((item) => item.key === active);
@@ -123,7 +154,25 @@ function App() {
             <div className="section-title"><div><h2>Indicateurs clés</h2><p>{loading ? 'Chargement des données Neon…' : loadError || 'Indicateurs issus des opérations validées.'}</p></div><button className="outline-button"><ClipboardList size={16}/> Période : ce mois</button></div>
             <div className="metrics-grid">{metrics.map((metric) => { const Icon = metric.icon; const values: Record<string, string> = { 'Tickets réceptionnés': dashboard ? String(dashboard.metrics.received) : '—', 'Tickets distribués': dashboard ? String(dashboard.metrics.distributed) : '—', 'Tickets vendus': dashboard ? String(dashboard.metrics.sold) : '—', 'Stock disponible': dashboard ? String(Math.max(0, Number(dashboard.metrics.received) - Number(dashboard.metrics.sold))) : '—', 'Montant des ventes': dashboard ? formatGNF(dashboard.metrics.sales_amount) : '— GNF', 'Reversements reçus': dashboard ? formatGNF(dashboard.metrics.remitted) : '— GNF', 'Commissions à régler': dashboard ? formatGNF(dashboard.metrics.seller_commissions) : '— GNF', 'Écarts à régulariser': '— GNF' }; return <article className="metric-card" key={metric.label}><div className={`metric-icon ${metric.tone}`}><Icon size={19}/></div><span className="metric-label">{metric.label}</span><strong>{values[metric.label]}</strong><small>{metric.note}</small></article>; })}</div>
             <div className="lower-grid"><article className="panel"><div className="panel-heading"><div><h3>Activité récente</h3><p>Journal des dernières opérations validées</p></div><span className="subtle-tag">{dashboard?.activity.length ? 'DERNIÈRES OPÉRATIONS' : 'AUCUNE ACTIVITÉ'}</span></div>{dashboard?.activity.length ? <div className="partner-rows">{dashboard.activity.map((item) => <div className="partner-row" key={item.reference}><div><b>{item.operation} · {item.reference}</b><small>{new Date(item.occurred_at).toLocaleString('fr-FR')} · {item.status}</small></div></div>)}</div> : <div className="empty-state"><div className="empty-icon"><ClipboardList size={23}/></div><b>Aucune opération à afficher</b><span>Les mouvements de stock, ventes et reversements apparaîtront ici.</span></div>}</article><article className="panel"><div className="panel-heading"><div><h3>Répartition du stock</h3><p>Vue par acteur du circuit</p></div></div><div className="stock-flow"><div><span className="flow-icon supplier"><Truck size={17}/></span><span><b>Fournisseur</b><small>Stock source</small></span><strong>{dashboard?.stockFlow.find((x) => x.actor === 'Fournisseur')?.quantity ?? '—'}</strong></div><div><span className="flow-icon receiver"><Package size={17}/></span><span><b>Réceptionnaires</b><small>Stock intermédiaire</small></span><strong>{dashboard?.stockFlow.find((x) => x.actor === 'Réceptionnaires')?.quantity ?? '—'}</strong></div><div><span className="flow-icon sellers"><Store size={17}/></span><span><b>Vendeurs</b><small>Stock en distribution</small></span><strong>{dashboard?.stockFlow.find((x) => x.actor === 'Vendeurs')?.quantity ?? '—'}</strong></div></div></article></div>
-          </> : active === 'partners' ? <>
+          </> : active === 'stock' ? <>
+            <div className="partners-layout">
+              <form className="panel partner-form" onSubmit={createReceipt}>
+                <div className="panel-heading"><div><h3>Nouvelle réception</h3><p>Enregistrer une entrée de tickets fournie</p></div></div>
+                <label>Fournisseur<select required value={stockSupplier} onChange={(e) => setStockSupplier(e.target.value)}><option value="">Sélectionner</option>{stock.suppliers.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+                <label>Type de ticket<select required value={stockType} onChange={(e) => setStockType(e.target.value)}><option value="">Sélectionner</option>{stock.ticketTypes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+                <label>Quantité<input type="number" min="1" step="1" required value={stockQuantity} onChange={(e) => setStockQuantity(e.target.value)} /></label>
+                <label>Coût unitaire (GNF)<input type="number" min="0" step="1" required value={stockCost} onChange={(e) => setStockCost(e.target.value)} /></label>
+                <label>Notes<input value={stockNotes} onChange={(e) => setStockNotes(e.target.value)} placeholder="Informations complémentaires" /></label>
+                {stockError && <p className="form-error">{stockError}</p>}
+                <button className="primary-button" disabled={stockSaving || !stock.suppliers.length || !stock.ticketTypes.length}>{stockSaving ? 'Enregistrement…' : 'Valider la réception'}</button>
+                {(!stock.suppliers.length || !stock.ticketTypes.length) && <p className="form-error">Ajoutez au moins un fournisseur et un type de ticket avant la réception.</p>}
+              </form>
+              <article className="panel partner-list">
+                <div className="panel-heading"><div><h3>Historique des réceptions</h3><p>100 dernières opérations enregistrées</p></div><span className="subtle-tag">{stock.receipts.length} RÉCEPTION(S)</span></div>
+                {stock.receipts.length ? <div className="partner-rows">{stock.receipts.map((item) => <div className="partner-row" key={item.id}><div><b>{item.reference} · {item.ticket_type_name || 'Type historique non renseigné'}</b><small>{item.supplier_name} · {new Date(item.received_at).toLocaleString('fr-FR')} · {formatGNF(Number(item.unit_cost))}/unité</small></div><strong>{Number(item.quantity).toLocaleString('fr-FR')} tickets</strong><span className="active-state">Validée</span></div>)}</div> : <div className="list-empty">{stockError || 'Aucune réception enregistrée.'}</div>}
+              </article>
+            </div>
+                    </> : active === 'partners' ? <>
             <div className="partners-layout">
               <form className="panel partner-form" onSubmit={createPartner}>
                 <div className="panel-heading"><div><h3>Nouveau partenaire</h3><p>Créer un fournisseur, réceptionnaire ou vendeur</p></div></div>
