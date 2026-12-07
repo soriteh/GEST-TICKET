@@ -41,6 +41,7 @@ function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [dashboard, setDashboard] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [authEmail,setAuthEmail]=useState(''); const [authPassword,setAuthPassword]=useState(''); const [authError,setAuthError]=useState(''); const [authBusy,setAuthBusy]=useState(false); const [authenticated,setAuthenticated]=useState(false);
   const [loadError, setLoadError] = useState('');
   const [partners, setPartners] = useState<PartnersData>({ suppliers: [], receivers: [], sellers: [] });
   const [partnerLoading, setPartnerLoading] = useState(false);
@@ -77,7 +78,7 @@ function App() {
         if (!response.ok) throw new Error(payload.error || 'Erreur de chargement');
         return payload as DashboardData;
       })
-      .then((payload) => { if (activeRequest) setDashboard(payload); })
+      .then((payload) => { if (activeRequest) { setDashboard(payload); setAuthenticated(true); } })
       .catch((error: unknown) => { if (activeRequest) setLoadError(error instanceof Error ? error.message : 'Erreur de connexion'); })
       .finally(() => { if (activeRequest) setLoading(false); });
     return () => { activeRequest = false; };
@@ -133,7 +134,35 @@ function App() {
   async function createSale(e:FormEvent<HTMLFormElement>){e.preventDefault();setSalesSaving(true);setSalesError('');try{const r=await fetch('/api/sales',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({seller_id:saleForm.seller_id,ticket_type_id:saleForm.ticket_type_id,notes:saleForm.notes,items:[{ticket_type_id:saleForm.ticket_type_id,source_distribution_item_id:saleForm.source_distribution_item_id,quantity:Number(saleForm.quantity),unit_price:Number(saleForm.unit_price)}]})});const d=await r.json();if(!r.ok)throw new Error(d.error||'Vente impossible');setSaleForm(v=>({...v,quantity:'1',notes:''}));const refreshed=await fetch('/api/sales',{credentials:'include',cache:'no-store'});if(refreshed.ok)setSalesData(await refreshed.json());}catch(e){setSalesError(e instanceof Error?e.message:'Erreur de vente');}finally{setSalesSaving(false);}}
   useEffect(()=>{if(active!=='payments'&&active!=='commissions')return;setFinanceError('');fetch('/api/finance',{credentials:'include',cache:'no-store'}).then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.error||'Chargement impossible');return d;}).then(setFinanceData).catch(e=>setFinanceError(e instanceof Error?e.message:'Erreur de chargement'));},[active]);
 
+  async function signIn(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();setAuthBusy(true);setAuthError('');
+    try{
+      const authUrl=import.meta.env.VITE_NEON_AUTH_BASE_URL;
+      if(!authUrl)throw new Error('URL Neon Auth non configurée.');
+      const response=await fetch(`${authUrl.replace(/\\/$/,'')}/sign-in/email`,{method:'POST',credentials:'include',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({email:authEmail,password:authPassword})});
+      const payload=await response.json().catch(()=>({}));
+      if(!response.ok)throw new Error(payload.message||payload.error||'Identifiants invalides ou connexion refusée.');
+      const check=await fetch('/api/dashboard',{credentials:'include',cache:'no-store'});
+      const data=await check.json();if(!check.ok)throw new Error(data.error||'Profil GEST-TICKET absent ou désactivé.');
+      setDashboard(data);setAuthenticated(true);setLoadError('');setAuthPassword('');
+    }catch(error){setAuthError(error instanceof Error?error.message:'Échec de connexion.');}
+    finally{setAuthBusy(false);}
+  }
+  async function signOut(){
+    try{const authUrl=import.meta.env.VITE_NEON_AUTH_BASE_URL;if(authUrl)await fetch(`${authUrl.replace(/\\/$/,'')}/sign-out`,{method:'POST',credentials:'include'});}finally{setAuthenticated(false);setDashboard(null);setAuthEmail('');setAuthPassword('');}
+  }
   const current = navigation.find((item) => item.key === active);
+
+  if(!authenticated && !loading && (loadError.toLowerCase().includes('session') || loadError.toLowerCase().includes('connectez') || loadError.toLowerCase().includes('invalide') || loadError.toLowerCase().includes('absente'))) return (
+    <main className="auth-shell"><form className="auth-card" onSubmit={signIn}>
+      <div className="brand-mark auth-mark"><span>S</span><i>I</i><span>B</span></div>
+      <div className="eyebrow">SORITECH INNOV BUSINESS</div><h1>GEST-TICKET</h1><p>Connectez-vous à votre espace de gestion des tickets Wi-Fi.</p>
+      <label>Adresse e-mail<input type="email" autoComplete="username" required value={authEmail} onChange={e=>setAuthEmail(e.target.value)} placeholder="nom@entreprise.com"/></label>
+      <label>Mot de passe<input type="password" autoComplete="current-password" required value={authPassword} onChange={e=>setAuthPassword(e.target.value)} placeholder="Votre mot de passe"/></label>
+      {authError&&<p className="form-error">{authError}</p>}<button className="primary-button" disabled={authBusy}>{authBusy?'Connexion…':'Se connecter'}</button>
+      <small>Authentification sécurisée par Neon Auth</small>
+    </form></main>
+  );
 
   return (
     <div className="app-shell">
@@ -162,7 +191,7 @@ function App() {
       <main className="main-area">
         <header className="topbar">
           <div className="topbar-left"><button className="icon-button menu-toggle" onClick={() => setSidebarOpen(true)} aria-label="Ouvrir le menu"><Menu size={20}/></button><div className="breadcrumb">GEST-TICKET <span>/</span> {current?.label ?? 'Vue d’ensemble'}</div></div>
-          <div className="topbar-right"><span className="environment"><i/> ENVIRONNEMENT INITIAL</span><div className="avatar" title={dashboard?.user.role}>{dashboard?.user.name?.charAt(0)?.toUpperCase() || 'S'}</div></div>
+          <div className="topbar-right"><span className="environment"><i/> ENVIRONNEMENT INITIAL</span><button className="avatar logout-avatar" title="Se déconnecter" onClick={signOut}>{dashboard?.user.name?.charAt(0)?.toUpperCase() || 'S'}</button></div>
         </header>
         <section className="page-content">
           <div className="page-heading"><div><div className="eyebrow">SORITECH INNOV BUSINESS <span>•</span> GESTION DES TICKETS</div><h1>{current?.label ?? 'Vue d’ensemble'}</h1><p>Suivez les opérations, les stocks et les flux financiers depuis un espace centralisé.</p></div><div className="date-chip"><Activity size={15}/> Suivi opérationnel</div></div>
