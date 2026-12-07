@@ -40,6 +40,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!Array.isArray(body?.items) || body.items.length < 1 || body.items.length > 30) return res.status(400).json({ error: 'Ajoutez entre 1 et 30 lignes de tickets.' });
     const items = body.items.map((item: any) => ({ ticket_type_id: clean(item?.ticket_type_id,50), quantity: Number(item?.quantity), reference_unit_price: Number(item?.reference_unit_price || 0) }));
     if (items.some((item: any) => !uuid(item.ticket_type_id) || !Number.isSafeInteger(item.quantity) || item.quantity < 1 || !Number.isSafeInteger(item.reference_unit_price) || item.reference_unit_price < 0)) return res.status(400).json({ error: 'Une ligne de distribution contient des valeurs invalides.' });
+    if (new Set(items.map((item: any) => item.ticket_type_id)).size !== items.length) return res.status(400).json({ error: 'Regroupez les quantités par type de ticket : une seule ligne par type.' });
     const reference = `DST-${new Date().toISOString().slice(0,10).replaceAll('-','')}-${crypto.randomUUID().slice(0,6).toUpperCase()}`;
     const rows = await sql`WITH supplier_lock AS MATERIALIZED (
       SELECT pg_advisory_xact_lock(hashtextextended(${supplierId},0))
