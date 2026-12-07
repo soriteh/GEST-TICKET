@@ -54,7 +54,7 @@ export default async function handler(req: VercelRequest,res: VercelResponse) {
         AND (d.seller_id=${sellerId} OR EXISTS (
         SELECT 1 FROM public.seller_receiver_assignments a WHERE a.seller_id=${sellerId} AND a.receiver_id=d.receiver_id
           AND a.valid_from<=current_date AND (a.valid_to IS NULL OR a.valid_to>=current_date)
-      )
+      ))
     ), new_sale AS (
       INSERT INTO public.sales(reference,seller_id,sold_at,period_start,period_end,status,notes,created_by)
       SELECT ${reference},seller.id,now(),${periodStart.toISOString().slice(0,10)},${periodEnd.toISOString().slice(0,10)},'validated',${clean(body?.notes,1000)||null},${user.id}
