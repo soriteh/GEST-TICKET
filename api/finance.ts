@@ -14,12 +14,15 @@ export default async function handler(req:VercelRequest,res:VercelResponse){
   const p=await sql`SELECT role,is_active FROM public.tm_profiles WHERE user_id=${user.id} LIMIT 1`;
   if(!p[0]?.is_active)return res.status(403).json({error:'Profil absent ou désactivé.'});
   if(req.method==='GET'){
-   const [remittances,commissions,receiverPayments]=await Promise.all([
+   const [remittances,commissions,receiverPayments,sellers,receivers,suppliers]=await Promise.all([
     sql`SELECT r.id,r.reference,r.amount,r.payment_method,r.transaction_reference,r.paid_at,r.notes,s.full_name AS seller_name FROM public.remittances r JOIN public.sellers s ON s.id=r.seller_id ORDER BY r.paid_at DESC LIMIT 150`,
     sql`SELECT * FROM public.seller_financial_summary ORDER BY seller_code`,
-    sql`SELECT * FROM public.receiver_commission_payment_summary ORDER BY period_start DESC LIMIT 150`
+    sql`SELECT p.receiver_id,r.full_name AS receiver_name,p.period_start,p.period_end,p.amount_paid FROM public.receiver_commission_payment_summary p JOIN public.receivers r ON r.id=p.receiver_id ORDER BY p.period_start DESC LIMIT 150`,
+    sql`SELECT id,full_name FROM public.sellers WHERE is_active=true ORDER BY full_name`,
+    sql`SELECT id,full_name FROM public.receivers WHERE is_active=true ORDER BY full_name`,
+    sql`SELECT id,name FROM public.suppliers WHERE is_active=true ORDER BY name`
    ]);
-   return res.status(200).json({remittances,commissions,receiverPayments});
+   return res.status(200).json({remittances,commissions,receiverPayments,sellers,receivers,suppliers});
   }
   if(!financeRoles.has(p[0].role))return res.status(403).json({error:'Droits insuffisants pour enregistrer un paiement.'});
   const body=typeof req.body==='string'?JSON.parse(req.body):req.body;
