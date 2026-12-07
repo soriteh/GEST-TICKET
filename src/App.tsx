@@ -150,7 +150,7 @@ function App() {
     try{
       const authUrl=import.meta.env.VITE_NEON_AUTH_BASE_URL;
       if(!authUrl)throw new Error('URL Neon Auth non configurée.');
-      const response=await fetch(`${authUrl.replace(/\\/$/,'')}/sign-in/email`,{method:'POST',credentials:'include',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({email:authEmail,password:authPassword})});
+      const response=await fetch(`${authUrl.replace(/\/$/,'')}/sign-in/email`,{method:'POST',credentials:'include',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({email:authEmail,password:authPassword})});
       const payload=await response.json().catch(()=>({}));
       if(!response.ok)throw new Error(payload.message||payload.error||'Identifiants invalides ou connexion refusée.');
       const check=await fetch('/api/dashboard',{credentials:'include',cache:'no-store'});
@@ -160,7 +160,7 @@ function App() {
     finally{setAuthBusy(false);}
   }
   async function signOut(){
-    try{const authUrl=import.meta.env.VITE_NEON_AUTH_BASE_URL;if(authUrl)await fetch(`${authUrl.replace(/\\/$/,'')}/sign-out`,{method:'POST',credentials:'include'});}finally{setAuthenticated(false);setDashboard(null);setAuthEmail('');setAuthPassword('');}
+    try{const authUrl=import.meta.env.VITE_NEON_AUTH_BASE_URL;if(authUrl)await fetch(`${authUrl.replace(/\/$/,'')}/sign-out`,{method:'POST',credentials:'include'});}finally{setAuthenticated(false);setDashboard(null);setAuthEmail('');setAuthPassword('');}
   }
 
   useEffect(()=>{if(active!=='settings')return;fetch('/api/settings',{credentials:'include',cache:'no-store'}).then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.error||'Chargement impossible');return d;}).then(d=>{if(d.settings)setSettings(d.settings);}).catch(e=>setSettingsError(e instanceof Error?e.message:'Erreur de chargement'));},[active]);
@@ -318,7 +318,6 @@ function App() {
                 <label>Prix par défaut (GNF)<input type="number" min="0" step="1" value={settings.ticket_price??0} onChange={e=>setSettings((v:any)=>({...v,ticket_price:e.target.value}))}/></label>
                 <label>Commission vendeur par défaut (%)<input type="number" min="0" max="100" step="0.01" value={settings.default_commission_rate??0} onChange={e=>setSettings((v:any)=>({...v,default_commission_rate:e.target.value}))}/></label>
                 </div>
-            </div>
               {settingsError&&<p className="form-error">{settingsError}</p>}<button className="primary-button" disabled={settingsSaving}>{settingsSaving?'Enregistrement…':'Enregistrer les paramètres'}</button>
             </form>
                     </> : active === 'partners' ? <>
