@@ -58,6 +58,15 @@ function App() {
   const [stockQuantity, setStockQuantity] = useState('1');
   const [stockCost, setStockCost] = useState('0');
   const [stockNotes, setStockNotes] = useState('');
+  const [distributionData,setDistributionData]=useState<any>({distributions:[],suppliers:[],receivers:[],sellers:[],ticketTypes:[]});
+  const [distributionForm,setDistributionForm]=useState({supplier_id:'',receiver_id:'',seller_id:'',ticket_type_id:'',quantity:'1',reference_unit_price:'0',notes:''});
+  const [distributionError,setDistributionError]=useState(''); const [distributionSaving,setDistributionSaving]=useState(false);
+  const [salesData,setSalesData]=useState<any>({sales:[],sellers:[],ticketTypes:[],availableItems:[]});
+  const [saleForm,setSaleForm]=useState({seller_id:'',ticket_type_id:'',source_distribution_item_id:'',quantity:'1',unit_price:'0',notes:''});
+  const [salesError,setSalesError]=useState(''); const [salesSaving,setSalesSaving]=useState(false);
+  const [financeData,setFinanceData]=useState<any>({remittances:[],commissions:[],receiverPayments:[]});
+  const [financeError,setFinanceError]=useState('');
+
 
 
   useEffect(() => {
@@ -117,6 +126,13 @@ function App() {
     finally { setStockSaving(false); }
   }
 
+
+  useEffect(()=>{if(active!=='transfers')return;setDistributionError('');fetch('/api/distributions',{credentials:'include',cache:'no-store'}).then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.error||'Chargement impossible');return d;}).then(d=>{setDistributionData(d);setDistributionForm(v=>({...v,supplier_id:v.supplier_id||d.suppliers[0]?.id||'',receiver_id:v.receiver_id||d.receivers[0]?.id||'',ticket_type_id:v.ticket_type_id||d.ticketTypes[0]?.id||''}));}).catch(e=>setDistributionError(e instanceof Error?e.message:'Erreur de chargement'));},[active]);
+  async function createDistribution(e:FormEvent<HTMLFormElement>){e.preventDefault();setDistributionSaving(true);setDistributionError('');try{const r=await fetch('/api/distributions',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({supplier_id:distributionForm.supplier_id,receiver_id:distributionForm.receiver_id||null,seller_id:distributionForm.seller_id||null,notes:distributionForm.notes,items:[{ticket_type_id:distributionForm.ticket_type_id,quantity:Number(distributionForm.quantity),reference_unit_price:Number(distributionForm.reference_unit_price)}]})});const d=await r.json();if(!r.ok)throw new Error(d.error||'Distribution impossible');setDistributionForm(v=>({...v,quantity:'1',notes:''}));const refreshed=await fetch('/api/distributions',{credentials:'include',cache:'no-store'});if(refreshed.ok)setDistributionData(await refreshed.json());}catch(e){setDistributionError(e instanceof Error?e.message:'Erreur de distribution');}finally{setDistributionSaving(false);}}
+  useEffect(()=>{if(active!=='sales')return;setSalesError('');fetch('/api/sales',{credentials:'include',cache:'no-store'}).then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.error||'Chargement impossible');return d;}).then(d=>setSalesData(d)).catch(e=>setSalesError(e instanceof Error?e.message:'Erreur de chargement'));},[active]);
+  async function createSale(e:FormEvent<HTMLFormElement>){e.preventDefault();setSalesSaving(true);setSalesError('');try{const r=await fetch('/api/sales',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({seller_id:saleForm.seller_id,ticket_type_id:saleForm.ticket_type_id,notes:saleForm.notes,items:[{ticket_type_id:saleForm.ticket_type_id,source_distribution_item_id:saleForm.source_distribution_item_id,quantity:Number(saleForm.quantity),unit_price:Number(saleForm.unit_price)}]})});const d=await r.json();if(!r.ok)throw new Error(d.error||'Vente impossible');setSaleForm(v=>({...v,quantity:'1',notes:''}));const refreshed=await fetch('/api/sales',{credentials:'include',cache:'no-store'});if(refreshed.ok)setSalesData(await refreshed.json());}catch(e){setSalesError(e instanceof Error?e.message:'Erreur de vente');}finally{setSalesSaving(false);}}
+  useEffect(()=>{if(active!=='payments'&&active!=='commissions')return;setFinanceError('');fetch('/api/finance',{credentials:'include',cache:'no-store'}).then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.error||'Chargement impossible');return d;}).then(setFinanceData).catch(e=>setFinanceError(e instanceof Error?e.message:'Erreur de chargement'));},[active]);
+
   const current = navigation.find((item) => item.key === active);
 
   return (
@@ -171,6 +187,45 @@ function App() {
                 <div className="panel-heading"><div><h3>Historique des réceptions</h3><p>100 dernières opérations enregistrées</p></div><span className="subtle-tag">{stock.receipts.length} RÉCEPTION(S)</span></div>
                 {stock.receipts.length ? <div className="partner-rows">{stock.receipts.map((item) => <div className="partner-row" key={item.id}><div><b>{item.reference} · {item.ticket_type_name || 'Type historique non renseigné'}</b><small>{item.supplier_name} · {new Date(item.received_at).toLocaleString('fr-FR')} · {formatGNF(Number(item.unit_cost))}/unité</small></div><strong>{Number(item.quantity).toLocaleString('fr-FR')} tickets</strong><span className="active-state">Validée</span></div>)}</div> : <div className="list-empty">{stockError || 'Aucune réception enregistrée.'}</div>}
               </article>
+            </div>
+          
+          </> : active === 'transfers' ? <>
+            <div className="partners-layout">
+              <form className="panel partner-form" onSubmit={createDistribution}>
+                <div className="panel-heading"><div><h3>Nouvelle distribution</h3><p>Transférer des tickets à un réceptionnaire ou vendeur</p></div></div>
+                <label>Fournisseur<select required value={distributionForm.supplier_id} onChange={e=>setDistributionForm(v=>({...v,supplier_id:e.target.value}))}><option value="">Sélectionner</option>{distributionData.suppliers.map((x:any)=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+                <label>Réceptionnaire (facultatif si vendeur direct)<select value={distributionForm.receiver_id} onChange={e=>setDistributionForm(v=>({...v,receiver_id:e.target.value,seller_id:''}))}><option value="">Aucun</option>{distributionData.receivers.map((x:any)=><option key={x.id} value={x.id}>{x.full_name}</option>)}</select></label>
+                <label>Vendeur (distribution directe)<select value={distributionForm.seller_id} onChange={e=>setDistributionForm(v=>({...v,seller_id:e.target.value,receiver_id:''}))}><option value="">Aucun</option>{distributionData.sellers.map((x:any)=><option key={x.id} value={x.id}>{x.full_name}</option>)}</select></label>
+                <label>Type de ticket<select required value={distributionForm.ticket_type_id} onChange={e=>setDistributionForm(v=>({...v,ticket_type_id:e.target.value}))}><option value="">Sélectionner</option>{distributionData.ticketTypes.map((x:any)=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+                <label>Quantité<input type="number" min="1" step="1" required value={distributionForm.quantity} onChange={e=>setDistributionForm(v=>({...v,quantity:e.target.value}))}/></label>
+                <label>Prix de référence (GNF)<input type="number" min="0" step="1" value={distributionForm.reference_unit_price} onChange={e=>setDistributionForm(v=>({...v,reference_unit_price:e.target.value}))}/></label>
+                <label>Notes<input value={distributionForm.notes} onChange={e=>setDistributionForm(v=>({...v,notes:e.target.value}))}/></label>
+                {distributionError&&<p className="form-error">{distributionError}</p>}<button className="primary-button" disabled={distributionSaving}>{distributionSaving?'Enregistrement…':'Valider la distribution'}</button>
+              </form>
+              <article className="panel partner-list"><div className="panel-heading"><div><h3>Historique des distributions</h3><p>Derniers mouvements enregistrés</p></div><span className="subtle-tag">{distributionData.distributions.length} OPÉRATION(S)</span></div>
+                {distributionData.distributions.length?<div className="partner-rows">{distributionData.distributions.map((x:any)=><div className="partner-row" key={x.id}><div><b>{x.reference}</b><small>{x.supplier_name||'Fournisseur'} → {x.receiver_name||x.seller_name||'Destinataire'} · {new Date(x.distributed_at).toLocaleString('fr-FR')}</small></div><span className="active-state">{x.status}</span></div>)}</div>:<div className="list-empty">Aucune distribution enregistrée.</div>}</article>
+            </div>
+          </> : active === 'sales' ? <>
+            <div className="partners-layout">
+              <form className="panel partner-form" onSubmit={createSale}>
+                <div className="panel-heading"><div><h3>Enregistrer une vente</h3><p>Associer chaque vente à une distribution validée</p></div></div>
+                <label>Vendeur<select required value={saleForm.seller_id} onChange={e=>setSaleForm(v=>({...v,seller_id:e.target.value}))}><option value="">Sélectionner</option>{salesData.sellers.map((x:any)=><option key={x.id} value={x.id}>{x.full_name}</option>)}</select></label>
+                <label>Type de ticket<select required value={saleForm.ticket_type_id} onChange={e=>setSaleForm(v=>({...v,ticket_type_id:e.target.value}))}><option value="">Sélectionner</option>{salesData.ticketTypes.map((x:any)=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+                <label>Identifiant de ligne de distribution<input required value={saleForm.source_distribution_item_id} onChange={e=>setSaleForm(v=>({...v,source_distribution_item_id:e.target.value}))} placeholder="UUID de la ligne distribuée"/></label>
+                <label>Quantité vendue<input type="number" min="1" step="1" required value={saleForm.quantity} onChange={e=>setSaleForm(v=>({...v,quantity:e.target.value}))}/></label>
+                <label>Prix de vente unitaire (GNF)<input type="number" min="0" step="1" required value={saleForm.unit_price} onChange={e=>setSaleForm(v=>({...v,unit_price:e.target.value}))}/></label>
+                <label>Notes<input value={saleForm.notes} onChange={e=>setSaleForm(v=>({...v,notes:e.target.value}))}/></label>
+                {salesError&&<p className="form-error">{salesError}</p>}<button className="primary-button" disabled={salesSaving}>{salesSaving?'Enregistrement…':'Valider la vente'}</button>
+              </form>
+              <article className="panel partner-list"><div className="panel-heading"><div><h3>Historique des ventes</h3><p>Ventes et commissions calculées</p></div><span className="subtle-tag">{salesData.sales.length} VENTE(S)</span></div>
+                {salesData.sales.length?<div className="partner-rows">{salesData.sales.map((x:any)=><div className="partner-row" key={x.id}><div><b>{x.reference} · {x.seller_name}</b><small>{new Date(x.sold_at).toLocaleString('fr-FR')} · {Number(x.quantity)} tickets</small></div><strong>{formatGNF(Number(x.revenue))}</strong><span className="active-state">{formatGNF(Number(x.commission))}</span></div>)}</div>:<div className="list-empty">Aucune vente enregistrée.</div>}</article>
+            </div>
+          </> : active === 'payments' || active === 'commissions' ? <>
+            <div className="partner-lists">
+              <article className="panel partner-list"><div className="panel-heading"><div><h3>{active==='payments'?'Reversements reçus':'Commissions vendeurs'}</h3><p>{active==='payments'?'Historique des paiements effectués par les vendeurs':'Synthèse calculée depuis les ventes validées'}</p></div></div>
+                {(active==='payments'?financeData.remittances:financeData.commissions).length?(active==='payments'?financeData.remittances:financeData.commissions).map((x:any,i:number)=><div className="partner-row" key={x.id||i}><div><b>{x.reference||x.seller_name||x.seller_code}</b><small>{x.seller_name||'Vendeur'} · {x.payment_method||'Synthèse'} · {x.paid_at?new Date(x.paid_at).toLocaleDateString('fr-FR'):'Données agrégées'}</small></div><strong>{formatGNF(Number(x.amount??x.total_commission??x.commission_due??0))}</strong></div>):<div className="list-empty">{financeError||'Aucune donnée financière disponible.'}</div>}
+              </article>
+              {active==='commissions'&&<article className="panel partner-list"><div className="panel-heading"><div><h3>Commissions réceptionnaires</h3><p>Échéances et paiements enregistrés</p></div></div>{financeData.receiverPayments.map((x:any,i:number)=><div className="partner-row" key={x.id||i}><div><b>{x.receiver_name||x.receiver_id||'Réceptionnaire'}</b><small>{x.period_start} au {x.period_end}</small></div><strong>{formatGNF(Number(x.amount||0))}</strong></div>)}</article>}
             </div>
                     </> : active === 'partners' ? <>
             <div className="partners-layout">
