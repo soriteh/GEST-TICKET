@@ -25,7 +25,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.headers.origin) headers.set('origin', String(req.headers.origin));
   if (req.headers.referer) headers.set('referer', String(req.headers.referer));
   if (req.headers['user-agent']) headers.set('user-agent', String(req.headers['user-agent']));
-  headers.set('x-forwarded-host', String(req.headers.host || ''));
   headers.set('x-forwarded-proto', 'https');
 
   try {
@@ -44,7 +43,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const setCookies = upstream.headers.getSetCookie?.() || [];
     if (setCookies.length) {
       res.setHeader('Set-Cookie', setCookies.map((cookie) =>
-        cookie.replace(/;\\s*Domain=[^;]*/ig, '')
+        cookie.replace(/;\s*Domain=[^;]*/ig, '')
       ));
     }
     const location = upstream.headers.get('location');
