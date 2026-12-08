@@ -1,8 +1,0 @@
-{
-  "rewrites": [
-    {
-      "source": "/api/neon-auth/:path*",
-      "destination": "https://ep-soft-cherry-bcxl7gxs.neonauth.c-16.us-east-1.aws.neon.tech/neondb/auth/:path*"
-    }
-  ]
-}
