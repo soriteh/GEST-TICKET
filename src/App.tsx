@@ -151,8 +151,22 @@ function App() {
       const authUrl=import.meta.env.VITE_NEON_AUTH_BASE_URL;
       if(!authUrl)throw new Error('URL Neon Auth non configurée.');
       const response=await fetch(`${authUrl.replace(/\/$/,'')}/sign-in/email`,{method:'POST',credentials:'include',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({email:authEmail,password:authPassword})});
-      const payload=await response.json().catch(()=>({}));
-      if(!response.ok)throw new Error(payload.message||payload.error||'Identifiants invalides ou connexion refusée.');
+      const rawResponse = await response.text();
+      let payload: any = {};
+      try { payload = rawResponse ? JSON.parse(rawResponse) : {}; } catch { payload = { message: rawResponse }; }
+      const readableError = (value: unknown): string => {
+        if (typeof value === 'string' && value.trim()) return value;
+        if (value && typeof value === 'object') {
+          const item = value as Record<string, unknown>;
+          for (const key of ['message', 'error_description', 'detail', 'error']) {
+            const nested = readableError(item[key]);
+            if (nested) return nested;
+          }
+          if (Array.isArray(value)) return value.map(readableError).filter(Boolean).join(' · ');
+        }
+        return '';
+      };
+      if(!response.ok)throw new Error(readableError(payload.message) || readableError(payload.error) || readableError(payload) || 'Identifiants invalides ou connexion refusée.');
       const check=await fetch('/api/dashboard',{credentials:'include',cache:'no-store'});
       const data=await check.json();if(!check.ok)throw new Error(data.error||'Profil GEST-TICKET absent ou désactivé.');
       setDashboard(data);setAuthenticated(true);setLoadError('');setAuthPassword('');
